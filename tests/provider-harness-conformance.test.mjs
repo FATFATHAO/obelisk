@@ -20,6 +20,7 @@ const CHECKED_IN = {
   copilot: 'copilot-provider.test.mjs',
   deepseek: 'deepseek-tree.test.mjs',
   devin: 'app-devin-index.test.mjs',
+  dimcode: 'dimcode-provider.test.mjs',
   hermes: 'hermes-provider.test.mjs',
   kimi: 'kimi-parse.test.mjs',
   kiro: 'kiro-provider.test.mjs',

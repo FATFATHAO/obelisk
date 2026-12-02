@@ -12,6 +12,7 @@ import { openCopilotChronicleWithNodeSqlite } from './providers/copilot-node.ts'
 import type { ProviderRegistry } from './providers/registry.ts';
 import type { SqliteDb, SqliteRow, SqliteStatement } from './sqlite-types.ts';
 import { openHermesStoreWithNodeSqlite } from './providers/hermes-node.ts';
+import { openDimcodeStoreWithNodeSqlite } from './providers/dimcode-node.ts';
 import { openOpencodeDatabaseWithNodeSqlite } from './providers/opencode-node.ts';
 
 type DbRow = SqliteRow;
@@ -327,6 +328,7 @@ function createQueryApi(
     providerRegistry = createBuiltinProviderRegistry({}, {
       openCopilotChronicle: openCopilotChronicleWithNodeSqlite,
       openHermesStore: openHermesStoreWithNodeSqlite,
+      openDimcodeDatabase: openDimcodeStoreWithNodeSqlite,
       openOpencodeDatabase: openOpencodeDatabaseWithNodeSqlite,
     }),
     invokingSessionId = null,

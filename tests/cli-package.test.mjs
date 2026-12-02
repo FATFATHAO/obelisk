@@ -184,6 +184,7 @@ test('npm pack installs one platform-neutral CLI with its schema resource', () =
       HOME: home, USERPROFILE: home,
       APPDATA: join(home, 'AppData', 'Roaming'), XDG_CONFIG_HOME: join(home, '.config'),
       CODEXHOST_DATA_DIR: hostRoot, DSH_HOME: join(home, '.dsh'), HERMES_HOME: join(home, '.hermes'),
+      DIMCODE_HOME: join(home, '.dimcode'),
     },
   });
   assert.equal(indexed.status, 0, indexed.stderr || indexed.stdout);

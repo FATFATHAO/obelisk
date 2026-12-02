@@ -22,6 +22,8 @@ import type { ZcodeDatabaseOpener } from './providers/zcode.ts';
 import type { KiroDatabaseOpener } from './providers/kiro.ts';
 import type { OpencodeDatabaseOpener } from './providers/opencode.ts';
 import type { DevinDatabaseOpener } from './providers/devin.ts';
+import type { DimcodeDatabaseOpener } from './providers/dimcode.ts';
+import { defaultDimcodeRoots } from './providers/dimcode.ts';
 
 export type PersistedProviderSettings = Record<string, unknown> & {
   providerRoots?: Record<string, unknown>;
@@ -210,6 +212,7 @@ export function createConfiguredBuiltinProviderRuntime(
     openKiroDatabase,
     openOpencodeDatabase,
     openDevinDatabase,
+    openDimcodeDatabase,
   }: {
     homeDir?: string;
     cwd?: string;
@@ -220,9 +223,10 @@ export function createConfiguredBuiltinProviderRuntime(
     openKiroDatabase?: KiroDatabaseOpener;
     openOpencodeDatabase?: OpencodeDatabaseOpener;
     openDevinDatabase?: DevinDatabaseOpener;
+    openDimcodeDatabase?: DimcodeDatabaseOpener;
   } = {},
 ): { roots: Record<string, string>; registry: ProviderRegistry } {
-  const defaults = createBuiltinProviderRegistry(baseRoots, { cwd, homeDir, openCopilotChronicle, openHermesStore, openZcodeDatabase, openKiroDatabase, openOpencodeDatabase, openDevinDatabase });
+  const defaults = createBuiltinProviderRegistry(baseRoots, { cwd, homeDir, openCopilotChronicle, openHermesStore, openZcodeDatabase, openKiroDatabase, openOpencodeDatabase, openDevinDatabase, openDimcodeDatabase });
   const roots = resolveProviderRoots(defaults, persisted, { homeDir });
   const copilotUsesAutomaticRoots = baseRoots.copilot === undefined
     && !hasExplicitProviderRoot(persisted, 'copilot');
@@ -232,6 +236,14 @@ export function createConfiguredBuiltinProviderRuntime(
   if (copilotUserDataRoots?.[0]) roots.copilot = copilotUserDataRoots[0];
   const opencodeUsesAutomaticRoots = baseRoots.opencode === undefined
     && !hasExplicitProviderRoot(persisted, 'opencode');
+  // DimAgent ships its channels (release, alpha, nightly) in separate product
+  // homes. Without an explicit selection, read whichever are installed.
+  const dimcodeUsesAutomaticRoots = baseRoots.dimcode === undefined
+    && !hasExplicitProviderRoot(persisted, 'dimcode');
+  const dimcodeSourceRoots = dimcodeUsesAutomaticRoots
+    ? defaultDimcodeRoots({ homeDir })
+    : undefined;
+  if (dimcodeSourceRoots?.[0]) roots.dimcode = dimcodeSourceRoots[0];
   const claudeConfig = resolveConfiguredClaudeRoots(persisted, { homeDir });
   const claudeSourceRoots = claudeConfig.roots;
   const claudeDefaultRoot = defaults.get('claude')?.descriptor.defaultRoot;
@@ -242,12 +254,14 @@ export function createConfiguredBuiltinProviderRuntime(
       ...roots,
       ...(copilotUsesAutomaticRoots ? { copilot: undefined } : {}),
       ...(opencodeUsesAutomaticRoots ? { opencode: undefined } : {}),
+      ...(dimcodeUsesAutomaticRoots ? { dimcode: undefined } : {}),
     },
     {
-      cwd, homeDir, openCopilotChronicle, openHermesStore, openZcodeDatabase, openKiroDatabase, openOpencodeDatabase, openDevinDatabase,
+      cwd, homeDir, openCopilotChronicle, openHermesStore, openZcodeDatabase, openKiroDatabase, openOpencodeDatabase, openDevinDatabase, openDimcodeDatabase,
       copilotUserDataRoots,
       claudeSourceRoots,
       claudeDefaultRoot,
+      dimcodeSourceRoots,
     },
   );
   return {

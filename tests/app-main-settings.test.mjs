@@ -257,6 +257,7 @@ test('main process watches every root declared by the built-in provider registry
   const originalAppData = process.env.APPDATA;
   const originalXdgConfig = process.env.XDG_CONFIG_HOME;
   const originalHermesHome = process.env.HERMES_HOME;
+  const originalDimcodeHome = process.env.DIMCODE_HOME;
   const originalCodexHostData = process.env.CODEXHOST_DATA_DIR;
   const home = makeTempDir(`obelisk-main-watch-dirs-${Date.now()}`);
   const claudeDir = join(home, '.claude');
@@ -271,6 +272,7 @@ test('main process watches every root declared by the built-in provider registry
   process.env.APPDATA = join(home, 'AppData', 'Roaming');
   process.env.XDG_CONFIG_HOME = join(home, '.config');
   process.env.HERMES_HOME = join(home, '.hermes');
+  process.env.DIMCODE_HOME = join(home, '.dimcode');
   process.env.CODEXHOST_DATA_DIR = join(home, '.codexhost');
   const [stableCopilotRoot, insidersCopilotRoot] = defaultCopilotUserDataRoots();
 
@@ -361,6 +363,8 @@ test('main process watches every root declared by the built-in provider registry
       { kind: 'tree', path: join(home, '.dsh', 'sessions') },
       { kind: 'file', path: join(defaultDevinRoot({ homeDir: home }), 'sessions.db') },
       { kind: 'file', path: join(defaultDevinRoot({ homeDir: home }), 'sessions.db-wal') },
+      { kind: 'file', path: join(home, '.dimcode', 'rust', 'dimcode.sqlite') },
+      { kind: 'file', path: join(home, '.dimcode', 'rust', 'dimcode.sqlite-wal') },
       { kind: 'file', path: join(home, '.hermes', 'state.db') },
       { kind: 'file', path: join(home, '.hermes', 'state.db-wal') },
       { kind: 'tree', path: join(home, '.hermes', 'profiles'), fileNames: ['state.db', 'state.db-wal'] },
@@ -406,6 +410,7 @@ test('main process watches every root declared by the built-in provider registry
     restoreEnvVar('APPDATA', originalAppData);
     restoreEnvVar('XDG_CONFIG_HOME', originalXdgConfig);
     restoreEnvVar('HERMES_HOME', originalHermesHome);
+    restoreEnvVar('DIMCODE_HOME', originalDimcodeHome);
     restoreEnvVar('CODEXHOST_DATA_DIR', originalCodexHostData);
     rmSync(home, { recursive: true, force: true });
   }

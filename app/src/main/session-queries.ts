@@ -362,7 +362,7 @@ export function registerSessionQueryHandlers({ ipcMain, getDb, getRuntimePaths, 
       workflowAgent,
     };
     // Store-backed source reads belong in the worker: a custom root can live on a slow mount.
-    if (lookup.source === 'zcode' || lookup.source === 'hermes' || lookup.source === 'kiro' || lookup.source === 'opencode' || lookup.source === 'devin') {
+    if (lookup.source === 'zcode' || lookup.source === 'hermes' || lookup.source === 'kiro' || lookup.source === 'opencode' || lookup.source === 'devin' || lookup.source === 'dimcode') {
       try {
         const messageText = lookup.source === 'zcode'
           ? await getIndexerWorker()?.readZcodeMessageText(lookup)
@@ -370,9 +370,11 @@ export function registerSessionQueryHandlers({ ipcMain, getDb, getRuntimePaths, 
             ? await getIndexerWorker()?.readKiroMessageText({ ...lookup, rootDir: paths.providerRoots.kiro })
             : lookup.source === 'devin'
               ? await getIndexerWorker()?.readDevinMessageText({ ...lookup, rootDir: paths.providerRoots.devin })
-              : lookup.source === 'opencode'
-                ? await getIndexerWorker()?.readOpencodeMessageText(lookup)
-                : await getIndexerWorker()?.readHermesMessageText(lookup);
+              : lookup.source === 'dimcode'
+                ? await getIndexerWorker()?.readDimcodeMessageText(lookup)
+                : lookup.source === 'opencode'
+                  ? await getIndexerWorker()?.readOpencodeMessageText(lookup)
+                  : await getIndexerWorker()?.readHermesMessageText(lookup);
         return messageText ?? msg.text ?? null;
       } catch {
         return msg.text ?? null;

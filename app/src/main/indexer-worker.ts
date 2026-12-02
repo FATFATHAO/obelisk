@@ -9,6 +9,7 @@ import { createZcodeProvider } from '../../../packages/core/src/providers/zcode.
 import { createKiroProvider } from '../../../packages/core/src/providers/kiro.ts';
 import { createOpencodeProvider } from '../../../packages/core/src/providers/opencode.ts';
 import { createDevinProvider } from '../../../packages/core/src/providers/devin.ts';
+import { createDimcodeProvider } from '../../../packages/core/src/providers/dimcode.ts';
 import type { RawLookup } from '../../../packages/core/src/providers/types.ts';
 
 if (!parentPort) throw new Error('indexer-worker must run as a worker thread');
@@ -24,6 +25,13 @@ const zcodeProvider = createZcodeProvider({
   }),
 });
 const opencodeProvider = createOpencodeProvider({
+  openDatabase: sourcePath => new Database(sourcePath, {
+    readonly: true,
+    fileMustExist: true,
+    timeout: 500,
+  }),
+});
+const dimcodeProvider = createDimcodeProvider({
   openDatabase: sourcePath => new Database(sourcePath, {
     readonly: true,
     fileMustExist: true,
@@ -49,7 +57,9 @@ port.on('message', ({ id, operation, args }: { id: number; operation?: string; a
                 rootDir: typeof args?.rootDir === 'string' ? args.rootDir : undefined,
                 openDatabase: sourcePath => new Database(sourcePath, { readonly: true, fileMustExist: true, timeout: 500 }),
               }).raw(args as unknown as RawLookup)?.messageText ?? null
-              : buildIndex(args || {});
+              : operation === 'readDimcodeMessageText'
+                ? dimcodeProvider.raw(args as unknown as RawLookup)?.messageText ?? null
+                : buildIndex(args || {});
     port.postMessage({ id, result });
   } catch (error) {
     port.postMessage({

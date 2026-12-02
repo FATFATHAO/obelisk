@@ -27,6 +27,7 @@ import type { SqliteDb } from './sqlite-types.ts';
 import { nodeSqliteTransactionAdapter } from './tx.ts';
 import { runRetryableWriteTransaction } from './write-coordinator.ts';
 import { openHermesStoreWithNodeSqlite } from './providers/hermes-node.ts';
+import { openDimcodeStoreWithNodeSqlite } from './providers/dimcode-node.ts';
 import { openOpencodeDatabaseWithNodeSqlite } from './providers/opencode-node.ts';
 
 export { buildIndex, DB_PATH };
@@ -78,6 +79,7 @@ function refreshQueryIndex(): { providerRegistry: ProviderRegistry; invocationWa
   const providerRegistry = createConfiguredBuiltinProviderRuntime(settings.settings, {
     openCopilotChronicle: openCopilotChronicleWithNodeSqlite,
     openHermesStore: openHermesStoreWithNodeSqlite,
+    openDimcodeDatabase: openDimcodeStoreWithNodeSqlite,
     openOpencodeDatabase: openOpencodeDatabaseWithNodeSqlite,
   }).registry;
   if (!settings.ok) {

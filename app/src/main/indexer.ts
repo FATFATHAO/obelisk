@@ -11,6 +11,7 @@ import { prepareRetainedSnapshot } from '../../../packages/core/src/snapshot.ts'
 import { createBuiltinProviderRegistry } from '../../../packages/core/src/providers/builtins.ts';
 import { CLAUDE_CANONICAL_TRANSCRIPT_MARKER } from '../../../packages/core/src/providers/claude.ts';
 import { planLegacyClaudeRootIdentityMigration, reconcileLegacyClaudeRootIdentities } from '../../../packages/core/src/providers/claude-migration.ts';
+import { defaultDimcodeRoots } from '../../../packages/core/src/providers/dimcode.ts';
 import {
   backfillSessionTitles,
   backfillUnresolvedSessionProjectPathsOnce,
@@ -345,13 +346,18 @@ function buildIndex({
       const openKiroDatabase = (sourcePath: string) => new DatabaseImpl(sourcePath, { readonly: true, fileMustExist: true, timeout: 500 });
       const openOpencodeDatabase = (sourcePath: string) => new DatabaseImpl(sourcePath, { readonly: true, fileMustExist: true, timeout: 500 });
       const openDevinDatabase = (sourcePath: string) => new DatabaseImpl(sourcePath, { readonly: true, fileMustExist: true, timeout: 500 });
+      const openDimcodeDatabase = (sourcePath: string) => new DatabaseImpl(sourcePath, { readonly: true, fileMustExist: true, timeout: 500 });
       const registry = providerRegistry
         ?? (providerSettings === undefined
           ? createBuiltinProviderRegistry(roots, {
             homeDir: compatibilityHome,
             claudeDefaultRoot: effectiveDefaultClaudeDir,
             openCopilotChronicle, openHermesStore, openZcodeDatabase, openKiroDatabase, openOpencodeDatabase,
-            openDevinDatabase,
+            openDevinDatabase, openDimcodeDatabase,
+            // Without an explicit setting, the DimAgent channels are one root set.
+            ...(providerRoots?.dimcode === undefined
+              ? { dimcodeSourceRoots: defaultDimcodeRoots({ homeDir: compatibilityHome }) }
+              : {}),
           })
           : createConfiguredBuiltinProviderRuntime(providerSettings, {
             homeDir: compatibilityHome,
@@ -360,6 +366,7 @@ function buildIndex({
               claude: effectiveDefaultClaudeDir,
               ...(!hasExplicitProviderRoot(providerSettings, 'copilot') ? { copilot: undefined } : {}),
               ...(!hasExplicitProviderRoot(providerSettings, 'opencode') ? { opencode: undefined } : {}),
+              ...(!hasExplicitProviderRoot(providerSettings, 'dimcode') ? { dimcode: undefined } : {}),
             },
             openCopilotChronicle,
             openHermesStore,
@@ -367,6 +374,7 @@ function buildIndex({
             openKiroDatabase,
             openOpencodeDatabase,
             openDevinDatabase,
+            openDimcodeDatabase,
           }).registry);
       const claudeProvider = registry.get('claude');
       const shouldReconcileClaude = claudeProvider?.indexVersionMarker === CLAUDE_CANONICAL_TRANSCRIPT_MARKER
