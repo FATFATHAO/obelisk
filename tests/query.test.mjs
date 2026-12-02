@@ -11,7 +11,7 @@ import { codexhostAntigravitySessionId } from '../packages/core/src/providers/co
 import { hermesSessionId } from '../packages/core/src/providers/hermes.ts';
 import { createBuiltinProviderRegistry } from '../packages/core/src/providers/builtins.ts';
 import { piFamilySessionId } from '../packages/core/src/providers/pi.ts';
-import { canonicalDeepseekTreeSessionId, deepseekProjectScope } from '../packages/core/src/providers/deepseek-identity.ts';
+import { canonicalDeepseekTreeSessionId, canonicalDshTreeSessionId, deepseekProjectScope, dshProjectScope } from '../packages/core/src/providers/deepseek-identity.ts';
 import { codexDbId } from '../packages/core/src/parsing.ts';
 import { namespacedSessionId as kimiSessionId } from '../packages/core/src/providers/kimi.ts';
 import { kiroSessionId } from '../packages/core/src/providers/kiro.ts';
@@ -774,6 +774,7 @@ test('sessions resolves raw provider native ids to canonical ids', () => {
   const rawHermes = '20260101_120000_aaaaaa';
   const rawAntigravity = '88888888-8888-4888-8888-888888888888';
   const rawDevin = 'brave-otter';
+  const rawDsbot = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
   const kiroHeader = JSON.parse(readFileSync(new URL('./fixtures/kiro/v3/session.json', import.meta.url), 'utf8'));
   const rawKiro = kiroHeader.id;
   // Canonical ids in each provider's own shape: pi/omp/deepseek/kiro namespace by
@@ -793,6 +794,7 @@ test('sessions resolves raw provider native ids to canonical ids', () => {
   const canonicalAntigravityB = codexhostAntigravitySessionId(rawAntigravity, '/Users/me/antigravity-b');
   const canonicalOpencode = opencodeSessionId(rawOpencode, '/Users/me/opencode/db.sqlite');
   const canonicalDevin = devinSessionId('/Users/me/.local/share/devin/cli/sessions.db', rawDevin);
+  const canonicalDsbot = canonicalDshTreeSessionId('dsbot', rawDsbot, dshProjectScope('dsbot-cwd-v1', '/Users/me/dsbot'));
   const insertSession = db.prepare(`
     INSERT INTO sessions (id, title, project, project_path, started_at, ended_at, git_branch, message_count, source)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -809,6 +811,7 @@ test('sessions resolves raw provider native ids to canonical ids', () => {
   insertSession.run(canonicalHermes, 'Hermes session', '-Users-me-hermes', '/Users/me/hermes', '2026-09-18T01:00:00Z', '2026-09-18T02:00:00Z', null, 1, 'hermes');
   insertSession.run(canonicalKiro, kiroHeader.title, '-workspace-demo', kiroHeader.workspacePaths[0], kiroHeader.createdAt, kiroHeader.lastModifiedAt, null, 1, 'kiro');
   insertSession.run(canonicalDevin, 'Devin session', '-Users-me-devin', '/Users/me/devin', '2026-09-18T00:35:00Z', '2026-09-18T00:40:00Z', null, 1, 'devin');
+  insertSession.run(canonicalDsbot, 'DS Bot session', '-Users-me-dsbot', '/Users/me/dsbot', '2026-09-18T00:25:00Z', '2026-09-18T00:27:00Z', null, 1, 'dsbot');
   insertSession.run(canonicalOpencode, 'Opencode session', '-Users-me-opencode', '/Users/me/opencode', '2026-09-18T00:30:00Z', '2026-09-18T00:45:00Z', null, 1, 'opencode');
   insertSession.run(canonicalAntigravityA, 'Antigravity A', '-Users-me-antigravity-a', '/Users/me/antigravity-a', '2026-09-18T00:10:00Z', '2026-09-18T00:20:00Z', null, 1, 'codexhost-antigravity');
   insertSession.run(canonicalAntigravityB, 'Antigravity B', '-Users-me-antigravity-b', '/Users/me/antigravity-b', '2026-09-18T00:10:00Z', '2026-09-18T00:21:00Z', null, 1, 'codexhost-antigravity');
@@ -831,6 +834,7 @@ test('sessions resolves raw provider native ids to canonical ids', () => {
     copilot: [rawCopilot, [canonicalCopilot]],
     deepseek: [rawDeepseek, [canonicalDeepseek]],
     devin: [rawDevin, [canonicalDevin]],
+    dsbot: [rawDsbot, [canonicalDsbot]],
     hermes: [rawHermes, [canonicalHermes]],
     kimi: [rawKimi, [canonicalKimi]],
     kiro: [rawKiro, [canonicalKiro]],
@@ -906,6 +910,7 @@ test('every provider embeds the native session id verbatim in its canonical id',
     deepseek: canonicalDeepseekTreeSessionId(native, deepseekProjectScope('/Users/me/obelisk')),
     copilot: copilotSessionId(native, '/Users/me/obelisk'),
     devin: devinSessionId('/Users/me/.local/share/devin/cli/sessions.db', native),
+    dsbot: canonicalDshTreeSessionId('dsbot', native, dshProjectScope('dsbot-cwd-v1', '/Users/me/obelisk')),
     zcode: zcodeSessionId('/Users/me/obelisk/db/db.sqlite', native),
   };
   assert.deepEqual(Object.keys(canonical).sort(), createBuiltinProviderRegistry().catalog().map(provider => provider.id).sort());

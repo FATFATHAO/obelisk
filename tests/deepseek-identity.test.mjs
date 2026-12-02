@@ -7,7 +7,9 @@ import assert from 'node:assert/strict'
 import {
   canonicalDeepseekMemberAssistantMessageUuid,
   canonicalDeepseekTreeSessionId,
+  canonicalDshTreeSessionId,
   deepseekProjectScope,
+  dshProjectScope,
 } from '../packages/core/src/providers/deepseek-identity.ts'
 
 const SCOPE = 'b78b2ee732553438148cb0e0d9aa03fa3219ae20fce5a44a5b4655177ddc2d44'
@@ -24,6 +26,22 @@ test('builds canonical root-tree session ids without conflating member ids', () 
   assert.equal(
     canonicalDeepseekTreeSessionId('child/session', SCOPE),
     `deepseek:child%2Fsession:${SCOPE}`,
+  )
+})
+
+test('family wrappers keep the DeepSeek domain and prefix byte-identical', () => {
+  assert.equal(dshProjectScope('deepseek-cwd-v1', '/tmp/dsh-project'), SCOPE)
+  assert.equal(
+    canonicalDshTreeSessionId('deepseek', 'root-session-1', SCOPE),
+    canonicalDeepseekTreeSessionId('root-session-1', SCOPE),
+  )
+
+  const dsbotScope = dshProjectScope('dsbot-cwd-v1', '/tmp/dsh-project')
+  assert.match(dsbotScope, /^[0-9a-f]{64}$/)
+  assert.notEqual(dsbotScope, SCOPE)
+  assert.equal(
+    canonicalDshTreeSessionId('dsbot', 'child/session', dsbotScope),
+    `dsbot:child%2Fsession:${dsbotScope}`,
   )
 })
 
