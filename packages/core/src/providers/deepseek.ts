@@ -84,8 +84,8 @@ import { filePath, normalizeObservedCwd, projectSlugFromPath, sourceInventoryIss
 import { createZstdFrameDecoder, scanZstdFrames } from '../vendor/dsh-zstd.ts';
 import {
   canonicalDeepseekAssistantMessageUuid,
-  canonicalDeepseekTreeSessionId,
-  deepseekProjectScope,
+  canonicalDshTreeSessionId,
+  dshProjectScope,
 } from './deepseek-identity.ts';
 
 import type {
@@ -100,9 +100,28 @@ import type {
   TranscriptRecord,
 } from './types.ts';
 
-const name = 'deepseek';
+export interface DshFamilyConfig {
+  /** Provider id, source tag, and session/message id prefix. */
+  readonly source: string;
+  readonly displayName: string;
+  readonly vendor: string;
+  readonly color: string;
+  readonly indexVersionMarker: string;
+  /** Domain string hashed with the cwd; keeps families' project scopes distinct. */
+  readonly scopeDomain: string;
+  /** DS Bot records its human/group messages as `kind:"bot", form:"relay"`. */
+  readonly relayBotMessagesVisible?: boolean;
+}
+
 // Replay readable trees once to repair snapshots published without a child.
-const DEEPSEEK_CANONICAL_TRANSCRIPT_MARKER = '__deepseek_canonical_transcript_v5__';
+const DEEPSEEK_FAMILY_CONFIG: DshFamilyConfig = {
+  source: 'deepseek',
+  displayName: 'DeepSeek Harness',
+  vendor: 'DeepSeek',
+  color: '#4d6bfe',
+  indexVersionMarker: '__deepseek_canonical_transcript_v5__',
+  scopeDomain: 'deepseek-cwd-v1',
+};
 
 // Upstream canonical artifact basename (DSH session-format/src/filename.ts):
 // v0 is `session.jsonl`, generation N≥1 is `session.vN.jsonl`; the default
@@ -147,8 +166,8 @@ interface LogRecord {
  * "session identity must not be the source id alone"). Mirrors pi's scheme so
  * two projects reusing the same raw session id cannot overwrite each other.
  */
-function projectScope(cwd: unknown): string {
-  return deepseekProjectScope(cwd);
+function projectScope(config: DshFamilyConfig, cwd: unknown): string {
+  return dshProjectScope(config.scopeDomain, cwd);
 }
 
 function assistantMessageUuid(dbId: string, turn: unknown, step: unknown, kind: 'reasoning' | 'text' | 'tool_use'): string {
@@ -415,14 +434,14 @@ function collectSessionFiles(sessionsDir: string, reportIssue: ((issue: { path: 
   return result.sort((a, b) => a.path.localeCompare(b.path));
 }
 
-function findSessionFile(rootDir: string, rawSessionId: string, scope: string | null): string | null {
+function findSessionFile(rootDir: string, config: DshFamilyConfig, rawSessionId: string, scope: string | null): string | null {
   const files = collectSessionFiles(rootDir, undefined);
   for (const file of files) {
     const header = readDshHeader(file.path);
     if (file.sessionDir.endsWith(sep + rawSessionId) || header?.id === rawSessionId) {
       // Raw ids may collide across projects: disambiguate by scope (cwd hash)
       // when the caller's identity carries one.
-      if (scope === null || projectScope(header?.cwd) === scope) return file.path;
+      if (scope === null || projectScope(config, header?.cwd) === scope) return file.path;
     }
   }
   return null;
@@ -483,9 +502,9 @@ interface TreeUnitMeta {
   snapshotRequired?: boolean;
 }
 
-function resolveRootRawId(rawId: string, header: DshHeader, headersByScopedId: Map<string, DshHeader>): string {
+function resolveRootRawId(config: DshFamilyConfig, rawId: string, header: DshHeader, headersByScopedId: Map<string, DshHeader>): string {
   // The parent chain stays inside the session's own project scope.
-  const scope = projectScope(header.cwd);
+  const scope = projectScope(config, header.cwd);
   let root = rawId;
   const seen = new Set<string>();
   let current: DshHeader | undefined = header;
@@ -552,8 +571,9 @@ function connectTreeOwnership(candidates: readonly { id: string; members: readon
   return { relatedTrees, atomicGroupById };
 }
 
-function discoverAt(rootDir: string, ctx: DiscoverContext): IndexUnit[] {
+function discoverAt(rootDir: string, config: DshFamilyConfig, ctx: DiscoverContext): IndexUnit[] {
   const sessionsDir = rootDir;
+  const treeSessionId = (nativeSessionId: string, scope: string) => canonicalDshTreeSessionId(config.source, nativeSessionId, scope);
   // Track every inventory problem: tombstones are destructive and may only
   // fire when the inventory is fully certified (CONTRIBUTING: fail closed).
   let tombstonesUnsafe = false;
@@ -633,15 +653,15 @@ function discoverAt(rootDir: string, ctx: DiscoverContext): IndexUnit[] {
     fileByPath.set(file.path, file);
     rawIdByPath.set(file.path, rawId);
     headerByPath.set(file.path, header);
-    headersByScopedId.set(`${projectScope(header.cwd)}\0${rawId}`, header);
+    headersByScopedId.set(`${projectScope(config, header.cwd)}\0${rawId}`, header);
   }
 
   // Group files into root session trees.
   const membersByRootKey = new Map<string, { scope: string; rootRawId: string; paths: string[] }>();
   for (const [path, rawId] of rawIdByPath) {
     const header = headerByPath.get(path)!;
-    const scope = projectScope(header.cwd);
-    const rootRawId = resolveRootRawId(rawId, header, headersByScopedId);
+    const scope = projectScope(config, header.cwd);
+    const rootRawId = resolveRootRawId(config, rawId, header, headersByScopedId);
     const key = `${scope}\0${rootRawId}`;
     const group = membersByRootKey.get(key) ?? { scope, rootRawId, paths: [] };
     group.paths.push(path);
@@ -710,15 +730,15 @@ function discoverAt(rootDir: string, ctx: DiscoverContext): IndexUnit[] {
   const unavailableTrees = new Set([...membersByRootKey.entries()]
     .filter(([key, group]) => divergentGroups.has(key)
       || group.paths.some(path => suppressedProjectDirs.has(fileByPath.get(path)?.projectDir ?? '')))
-    .map(([, group]) => canonicalDeepseekTreeSessionId(group.rootRawId, group.scope)));
+    .map(([, group]) => treeSessionId(group.rootRawId, group.scope)));
   const ownershipUncertain = unsupportedVersion.length > 0 || tombstonesUnsafe;
   const blockedMembers = new Set(unsupportedVersion.map(file =>
-    canonicalDeepseekTreeSessionId(rawIdByPath.get(file.path)!, projectScope(headerByPath.get(file.path)!.cwd))));
+    treeSessionId(rawIdByPath.get(file.path)!, projectScope(config, headerByPath.get(file.path)!.cwd))));
   const retainedSessionIds = new Set<string>();
   const candidates = [...membersByRootKey.values()].map(group => ({
-    id: canonicalDeepseekTreeSessionId(group.rootRawId, group.scope),
+    id: treeSessionId(group.rootRawId, group.scope),
     paths: group.paths,
-    members: group.paths.map(path => canonicalDeepseekTreeSessionId(rawIdByPath.get(path)!, group.scope)),
+    members: group.paths.map(path => treeSessionId(rawIdByPath.get(path)!, group.scope)),
   }));
   const currentPathsBySessionId = new Map(candidates.map(candidate => [candidate.id, candidate.paths]));
   // Rootless groups still link ownership below, but cannot account for a
@@ -784,9 +804,9 @@ function discoverAt(rootDir: string, ctx: DiscoverContext): IndexUnit[] {
   for (const id of retainedSessionIds) ctx.retainSession?.(id);
   const isSuppressed = (paths: readonly string[]): boolean => paths.some(path => {
     const header = headerByPath.get(path)!;
-    const scope = projectScope(header.cwd);
-    const rootRawId = resolveRootRawId(rawIdByPath.get(path)!, header, headersByScopedId);
-    return retainedSessionIds.has(canonicalDeepseekTreeSessionId(rootRawId, scope))
+    const scope = projectScope(config, header.cwd);
+    const rootRawId = resolveRootRawId(config, rawIdByPath.get(path)!, header, headersByScopedId);
+    return retainedSessionIds.has(treeSessionId(rootRawId, scope))
       || suppressedProjectDirs.has(fileByPath.get(path)?.projectDir ?? '');
   });
 
@@ -817,7 +837,7 @@ function discoverAt(rootDir: string, ctx: DiscoverContext): IndexUnit[] {
       if (isSuppressed(group.paths)) return;
       const rootPath = group.paths.find((path) => rawIdByPath.get(path) === group.rootRawId);
       if (rootPath === undefined) return;
-      groupBySessionId.set(canonicalDeepseekTreeSessionId(group.rootRawId, group.scope), i);
+      groupBySessionId.set(treeSessionId(group.rootRawId, group.scope), i);
       for (const path of group.paths) {
         addRoute(fileToGroups, canon(path), i);
         addRoute(dirToGroups, canon(dirname(path)) + sep, i);       // session dir
@@ -866,10 +886,10 @@ function discoverAt(rootDir: string, ctx: DiscoverContext): IndexUnit[] {
     }
     const touchedIds = relatedTrees(new Set([...touched].map(i => {
       const group = groupList[i]![1];
-      return canonicalDeepseekTreeSessionId(group.rootRawId, group.scope);
+      return treeSessionId(group.rootRawId, group.scope);
     })));
     groupList.forEach(([, group], i) => {
-      if (touchedIds.has(canonicalDeepseekTreeSessionId(group.rootRawId, group.scope))) touched.add(i);
+      if (touchedIds.has(treeSessionId(group.rootRawId, group.scope))) touched.add(i);
     });
     routing = reconcileAll ? 'all' : touched;
   }
@@ -878,10 +898,10 @@ function discoverAt(rootDir: string, ctx: DiscoverContext): IndexUnit[] {
   const liveSessionIds = new Set(
     [...membersByRootKey.values()]
       .filter((group) => group.paths.some((path) => rawIdByPath.get(path) === group.rootRawId))
-      .map((group) => canonicalDeepseekTreeSessionId(group.rootRawId, group.scope)),
+      .map((group) => treeSessionId(group.rootRawId, group.scope)),
   );
   const currentMemberSessionIds = new Set([...membersByRootKey.values()]
-    .flatMap(group => group.paths.map(path => canonicalDeepseekTreeSessionId(rawIdByPath.get(path)!, group.scope))));
+    .flatMap(group => group.paths.map(path => treeSessionId(rawIdByPath.get(path)!, group.scope))));
 
   const units: IndexUnit[] = [];
   for (const [groupIndex, [groupKey, group]] of [...membersByRootKey.entries()].entries()) {
@@ -892,7 +912,7 @@ function discoverAt(rootDir: string, ctx: DiscoverContext): IndexUnit[] {
     // emit a valid session row, and promoting a child would publish a phantom
     // snapshot. Skip the live unit; the tombstone path retracts the identity.
     if (rootPath === undefined) continue;
-    const sessionId = canonicalDeepseekTreeSessionId(group.rootRawId, group.scope);
+    const sessionId = treeSessionId(group.rootRawId, group.scope);
     const members: TreeMember[] = group.paths
       .sort((a, b) => (a === rootPath ? -1 : b === rootPath ? 1 : a.localeCompare(b)))
       .map((path) => {
@@ -902,8 +922,8 @@ function discoverAt(rootDir: string, ctx: DiscoverContext): IndexUnit[] {
         return {
           path,
           rawId,
-          dbId: canonicalDeepseekTreeSessionId(rawId, group.scope),
-          agentId: isSubagent ? canonicalDeepseekTreeSessionId(rawId, group.scope) : null,
+          dbId: treeSessionId(rawId, group.scope),
+          agentId: isSubagent ? treeSessionId(rawId, group.scope) : null,
           isSubagent,
           header,
         };
@@ -1240,11 +1260,12 @@ const timestampOfMs = (time: number | null): string | null => (
   time !== null && Number.isFinite(time) ? new Date(time).toISOString() : null
 );
 
-function* parse(unit: IndexUnit, cursor: Cursor): Generator<TranscriptRecord, Cursor> {
+function* parse(config: DshFamilyConfig, unit: IndexUnit, cursor: Cursor): Generator<TranscriptRecord, Cursor> {
   const meta = unit.meta as TreeUnitMeta;
-  if (meta.members.length === 0) return '0:0:deepseek-tombstone-v1'; // persist retracts via retractSessionIds
+  if (meta.members.length === 0) return `0:0:${config.source}-tombstone-v1`; // persist retracts via retractSessionIds
 
   const sessionId = unit.sessionId;
+  const treeSessionId = (nativeSessionId: string, scope: string) => canonicalDshTreeSessionId(config.source, nativeSessionId, scope);
   const prior = decodeCursorState(cursor);
   const snaps = new Map<string, MemberSnapshot>();
   for (const member of meta.members) {
@@ -1427,7 +1448,7 @@ function* parse(unit: IndexUnit, cursor: Cursor): Generator<TranscriptRecord, Cu
         parent_uuid: lastMessageUuid, timestamp, role: 'assistant', text: null,
         content_type: 'tool_use', is_meta: 0, visibility: 'visible', model: currentModel,
         is_sidechain: isSubagent ? 1 : 0, agent_id: agentId,
-        input_tokens: null, output_tokens: null, cwd, skill: null, source: 'deepseek',
+        input_tokens: null, output_tokens: null, cwd, skill: null, source: config.source,
       });
     };
 
@@ -1453,11 +1474,18 @@ function* parse(unit: IndexUnit, cursor: Cursor): Generator<TranscriptRecord, Cu
         case 'user/message': {
           const content = record.data.content;
           const text = joinPartText(content, 'text');
-          const sourceKind = isRecord(record.data.source) ? record.data.source.kind : undefined;
+          const source = isRecord(record.data.source) ? record.data.source : undefined;
+          const sourceKind = source?.kind;
           // A user/message whose producer is not the person is context the
           // harness or a plugin put in. Two producers write the summary that
           // stands in for history: DSH's own compaction and Obelisk's handoff.
-          const harnessKind: HarnessKind | null = sourceKind === 'user' ? null
+          // DS Bot writes its conversation as bot relays; its family opts them
+          // in, except the team-setup kickoff.
+          const relayVisible = config.relayBotMessagesVisible === true
+            && sourceKind === 'bot'
+            && source?.form === 'relay'
+            && source?.role !== 'kickoff';
+          const harnessKind: HarnessKind | null = relayVisible || sourceKind === 'user' ? null
             : sourceKind === 'compact-checkpoint' || sourceKind === 'obelisk-context-handoff' ? 'compaction'
               : typeof sourceKind === 'string' ? 'reminder' : 'other';
           pushMessage({
@@ -1466,7 +1494,7 @@ function* parse(unit: IndexUnit, cursor: Cursor): Generator<TranscriptRecord, Cu
             timestamp, role: 'user', text: trunc(text),
             content_type: text !== null ? 'text' : 'unknown', is_meta: harnessKind === null ? 0 : 1, harness_kind: harnessKind,
             visibility: 'visible', model: null, is_sidechain: isSubagent ? 1 : 0, agent_id: agentId,
-            input_tokens: null, output_tokens: null, cwd, skill: null, source: 'deepseek',
+            input_tokens: null, output_tokens: null, cwd, skill: null, source: config.source,
           });
           break;
         }
@@ -1498,7 +1526,7 @@ function* parse(unit: IndexUnit, cursor: Cursor): Generator<TranscriptRecord, Cu
           const base = {
             session_id: sessionId, type: 'assistant', timestamp, role: 'assistant', is_meta: 0,
             visibility: 'visible', model, is_sidechain: isSubagent ? 1 : 0, agent_id: agentId,
-            cwd, skill: null, source: 'deepseek',
+            cwd, skill: null, source: config.source,
           } as const;
           if (reasoningUuid !== null) {
             pushMessage({
@@ -1578,7 +1606,7 @@ function* parse(unit: IndexUnit, cursor: Cursor): Generator<TranscriptRecord, Cu
           // survives any parse window (the spawn tool/call may be in an earlier frame).
           const match = SUBAGENT_RESULT_RE.exec(content);
           if (match !== null && match[1]) {
-            subagentPart(canonicalDeepseekTreeSessionId(match[1], meta.scope)).parent_tool_use_id = toolId;
+            subagentPart(treeSessionId(match[1], meta.scope)).parent_tool_use_id = toolId;
           }
           break;
         }
@@ -1686,7 +1714,7 @@ function* parse(unit: IndexUnit, cursor: Cursor): Generator<TranscriptRecord, Cu
     ended_at: endedAt, git_branch: null,
     version: typeof rootHeader.version === 'number' ? String(rootHeader.version) : null,
     message_count: mainMessageCount, countMode: fast ? 'delta' : 'total',
-    jsonl_path: unit.key, source: 'deepseek',
+    jsonl_path: unit.key, source: config.source,
   });
 
   // A tree is one session timeline: emit messages in the same canonical
@@ -1702,13 +1730,14 @@ function* parse(unit: IndexUnit, cursor: Cursor): Generator<TranscriptRecord, Cu
   return encodeCursor(maxMtime, totalCount, nextState);
 }
 
-function rawDeepseek(rootDir: string, input: RawLookup): RawRecord | null {
+function rawDsh(rootDir: string, config: DshFamilyConfig, input: RawLookup): RawRecord | null {
   const uuid = input.messageUuid;
+  const prefix = config.source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   let rawSessionId: string | null = null;
   let scope: string | null = null;
   let finder: ((value: Record<string, unknown>) => boolean) | null = null;
-  const userMatch = /^deepseek:([^:]+):([0-9a-f]{64}):u(.+)$/.exec(uuid);
-  const assistantMatch = /^deepseek:([^:]+):([0-9a-f]{64}):t(\d+):s(\d+):(reasoning|text|tool_use)$/.exec(uuid);
+  const userMatch = new RegExp(`^${prefix}:([^:]+):([0-9a-f]{64}):u(.+)$`).exec(uuid);
+  const assistantMatch = new RegExp(`^${prefix}:([^:]+):([0-9a-f]{64}):t(\\d+):s(\\d+):(reasoning|text|tool_use)$`).exec(uuid);
   if (userMatch !== null) {
     rawSessionId = decodeURIComponent(userMatch[1]!);
     scope = userMatch[2]!;
@@ -1732,7 +1761,7 @@ function rawDeepseek(rootDir: string, input: RawLookup): RawRecord | null {
   }
   if (rawSessionId === null || finder === null) return null;
   if (input.agentId !== null && typeof input.agentId === 'string') {
-    const agentMatch = /^deepseek:([^:]+):([0-9a-f]{64})$/.exec(input.agentId);
+    const agentMatch = new RegExp(`^${prefix}:([^:]+):([0-9a-f]{64})$`).exec(input.agentId);
     if (agentMatch !== null && agentMatch[1]) {
       rawSessionId = decodeURIComponent(agentMatch[1]);
       scope = agentMatch[2]!;
@@ -1740,7 +1769,7 @@ function rawDeepseek(rootDir: string, input: RawLookup): RawRecord | null {
   }
   const path = typeof input.session?.jsonl_path === 'string' && input.agentId === null
     ? input.session.jsonl_path
-    : findSessionFile(rootDir, rawSessionId, scope);
+    : findSessionFile(rootDir, config, rawSessionId, scope);
   if (path === null || !existsSync(path)) return null;
 
   let found: string | null = null;
@@ -1798,20 +1827,27 @@ function deepseekSessionsRoot(): string {
   return join(resolve(expanded), 'sessions');
 }
 
-export function createDeepseekProvider({ rootDir = deepseekSessionsRoot() }: { rootDir?: string } = {}): ProviderAdapter {
+export function createDshFamilyProvider({ rootDir, config }: {
+  rootDir: string;
+  config: DshFamilyConfig;
+}): ProviderAdapter {
   return {
-    name,
+    name: config.source,
     descriptor: {
-      id: name,
-      name: 'DeepSeek Harness',
-      vendor: 'DeepSeek',
+      id: config.source,
+      name: config.displayName,
+      vendor: config.vendor,
       defaultRoot: rootDir,
-      color: '#4d6bfe',
+      color: config.color,
     },
-    indexVersionMarker: DEEPSEEK_CANONICAL_TRANSCRIPT_MARKER,
+    indexVersionMarker: config.indexVersionMarker,
     watchTargets: (configuredRoot) => [{ kind: 'tree', path: configuredRoot }],
-    discover: (ctx) => discoverAt(rootDir, ctx),
-    parse,
-    raw: (input) => rawDeepseek(rootDir, input),
+    discover: (ctx) => discoverAt(rootDir, config, ctx),
+    parse: (unit, cursor) => parse(config, unit, cursor),
+    raw: (input) => rawDsh(rootDir, config, input),
   };
+}
+
+export function createDeepseekProvider({ rootDir = deepseekSessionsRoot() }: { rootDir?: string } = {}): ProviderAdapter {
+  return createDshFamilyProvider({ rootDir, config: DEEPSEEK_FAMILY_CONFIG });
 }

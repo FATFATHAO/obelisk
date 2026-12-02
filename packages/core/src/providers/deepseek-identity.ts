@@ -11,15 +11,25 @@ function normalizeObservedCwd(cwd: unknown): string | null {
   return normalize(cwd)
 }
 
+/** Return the deterministic project discriminator used by every DSH-family identity. */
+export function dshProjectScope(scopeDomain: string, cwd: unknown): string {
+  const normalized = normalizeObservedCwd(cwd) ?? (typeof cwd === 'string' ? cwd : '')
+  return createHash('sha256').update(`${scopeDomain}\0`).update(normalized).digest('hex')
+}
+
+/** Return the canonical Obelisk session/member id inside one DSH-family project scope. */
+export function canonicalDshTreeSessionId(prefix: string, nativeSessionId: string, scope: string): string {
+  return `${prefix}:${encodeURIComponent(nativeSessionId)}:${scope}`
+}
+
 /** Return the deterministic project discriminator used by every DeepSeek identity. */
 export function deepseekProjectScope(cwd: unknown): string {
-  const normalized = normalizeObservedCwd(cwd) ?? (typeof cwd === 'string' ? cwd : '')
-  return createHash('sha256').update('deepseek-cwd-v1\0').update(normalized).digest('hex')
+  return dshProjectScope('deepseek-cwd-v1', cwd)
 }
 
 /** Return the canonical Obelisk session/member id inside one DeepSeek project scope. */
 export function canonicalDeepseekTreeSessionId(nativeSessionId: string, scope: string): string {
-  return `deepseek:${encodeURIComponent(nativeSessionId)}:${scope}`
+  return canonicalDshTreeSessionId('deepseek', nativeSessionId, scope)
 }
 
 /** Return one assistant uuid from an already-canonical DeepSeek member id. */
