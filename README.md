@@ -220,7 +220,7 @@ non-Claude IDs are provider-prefixed so they cannot collide.
 | GitHub Copilot | VS Code `User` data roots (Chronicle store + workspace transcripts) |
 | DeepSeek Harness | `~/.dsh/sessions` (or `$DSH_HOME/sessions`) |
 | Devin | `~/.local/share/devin/cli/sessions.db` (or `$XDG_DATA_HOME/devin/cli`; `%APPDATA%\devin\cli` on Windows), shared by Devin CLI and Desktop |
-| DS Bot | `~/.ds-bot/sessions`; when the DS Bot plugin writes into a shared DSH root, point `providerRoots.dsbot` at a DS-Bot-only directory so sessions are not indexed twice |
+| DS Bot | `~/.ds-bot/sessions`; plugin-written chats under the DSH root arrive through DeepSeek Harness and are searchable, and pointing `providerRoots.dsbot` at the DSH root is ignored to avoid indexing the same files twice |
 | Hermes Agent | `~/.hermes/state.db` (or `$HERMES_HOME/state.db`) |
 | Kiro | `~/.kiro/sessions` and the platform `kiro-cli/data.sqlite3` store |
 | Kimi Code | `~/.kimi-code/sessions` (or `$KIMI_CODE_HOME/sessions`) |

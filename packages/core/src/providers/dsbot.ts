@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 // DS Bot (Fei2411) writes the same DSH v4 session files as the DeepSeek
-// Harness. Its human and group messages are bot relays, so its family admits
-// those rows while the DeepSeek Harness keeps them as hidden context.
+// Harness. The shared parser already admits its bot relays as conversation,
+// so this provider only adds the standalone root and its own id namespace.
 
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -18,11 +18,18 @@ const DSBOT_FAMILY_CONFIG: DshFamilyConfig = {
   color: '#4d6bfe',
   indexVersionMarker: '__dsbot_canonical_transcript_v1__',
   scopeDomain: 'dsbot-cwd-v1',
-  relayBotMessagesVisible: true,
 };
 
-export function createDsbotProvider({ rootDir = join(homedir(), '.ds-bot', 'sessions') }: {
+export function dsbotSessionsRoot({ homeDir = homedir() }: { homeDir?: string } = {}): string {
+  return join(homeDir, '.ds-bot', 'sessions');
+}
+
+export function createDsbotProvider({ rootDir, homeDir = homedir() }: {
   rootDir?: string;
+  homeDir?: string;
 } = {}): ProviderAdapter {
-  return createDshFamilyProvider({ rootDir, config: DSBOT_FAMILY_CONFIG });
+  return createDshFamilyProvider({
+    rootDir: rootDir ?? dsbotSessionsRoot({ homeDir }),
+    config: DSBOT_FAMILY_CONFIG,
+  });
 }

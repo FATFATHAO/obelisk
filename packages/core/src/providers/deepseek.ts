@@ -109,17 +109,16 @@ export interface DshFamilyConfig {
   readonly indexVersionMarker: string;
   /** Domain string hashed with the cwd; keeps families' project scopes distinct. */
   readonly scopeDomain: string;
-  /** DS Bot records its human/group messages as `kind:"bot", form:"relay"`. */
-  readonly relayBotMessagesVisible?: boolean;
 }
 
-// Replay readable trees once to repair snapshots published without a child.
+// Replay readable trees once to repair snapshots published without a child, and
+// again when bot relays became retrievable conversation.
 const DEEPSEEK_FAMILY_CONFIG: DshFamilyConfig = {
   source: 'deepseek',
   displayName: 'DeepSeek Harness',
   vendor: 'DeepSeek',
   color: '#4d6bfe',
-  indexVersionMarker: '__deepseek_canonical_transcript_v5__',
+  indexVersionMarker: '__deepseek_canonical_transcript_v6__',
   scopeDomain: 'deepseek-cwd-v1',
 };
 
@@ -1479,10 +1478,9 @@ function* parse(config: DshFamilyConfig, unit: IndexUnit, cursor: Cursor): Gener
           // A user/message whose producer is not the person is context the
           // harness or a plugin put in. Two producers write the summary that
           // stands in for history: DSH's own compaction and Obelisk's handoff.
-          // DS Bot writes its conversation as bot relays; its family opts them
-          // in, except the team-setup kickoff.
-          const relayVisible = config.relayBotMessagesVisible === true
-            && sourceKind === 'bot'
+          // DS Bot writes its conversation as bot relays; any non-kickoff relay
+          // is conversation, while the team-setup kickoff stays context.
+          const relayVisible = sourceKind === 'bot'
             && source?.form === 'relay'
             && source?.role !== 'kickoff';
           const harnessKind: HarnessKind | null = relayVisible || sourceKind === 'user' ? null
@@ -1816,7 +1814,7 @@ function rawDsh(rootDir: string, config: DshFamilyConfig, input: RawLookup): Raw
 }
 
 /** Resolve the DeepSeek Harness sessions root: `$DSH_HOME/sessions` or `~/.dsh/sessions`. */
-function deepseekSessionsRoot(): string {
+export function deepseekSessionsRoot(): string {
   const env = process.env.DSH_HOME;
   const home = env !== undefined && env.trim().length > 0 ? env : join(homedir(), '.dsh');
   // Match DSH's resolveDshHome(): expand only bare ~ and the two supported

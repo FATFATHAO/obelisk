@@ -95,12 +95,12 @@ test('DS Bot relays are retrievable, while the kickoff relay stays meta', () => 
   assert.equal(kickoff.is_meta, 1);
   assert.equal(kickoff.harness_kind, 'reminder');
 
-  // The DeepSeek Harness keeps every producer other than kind:"user" as context.
+  // The shared DSH parser classifies the same relays identically.
   const dsh = createDeepseekProvider({ rootDir: FIXTURES });
   const dshRelay = messages(dsh, 'session-dsbot-group').find(record => record.text === 'Group message');
   assert.ok(dshRelay);
-  assert.equal(dshRelay.is_meta, 1);
-  assert.equal(dshRelay.harness_kind, 'reminder');
+  assert.equal(dshRelay.is_meta, 0);
+  assert.equal(dshRelay.harness_kind, null);
 });
 
 test('raw() resolves DS Bot uuids and rejects another provider namespace', () => {

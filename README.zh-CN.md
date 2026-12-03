@@ -197,7 +197,7 @@ provider 前缀，不会撞。
 | GitHub Copilot | VS Code `User` 数据目录（Chronicle 存储 + workspace transcripts） |
 | DeepSeek Harness | `~/.dsh/sessions`（或 `$DSH_HOME/sessions`） |
 | Devin | `~/.local/share/devin/cli/sessions.db`（或 `$XDG_DATA_HOME/devin/cli`；Windows 为 `%APPDATA%\devin\cli`），Devin CLI 与 Desktop 共用 |
-| DS Bot | `~/.ds-bot/sessions`；若 DS Bot 插件写入共享的 DSH 根目录，请把 `providerRoots.dsbot` 指向只含 DS Bot 的目录，避免同一会话被索引两次 |
+| DS Bot | `~/.ds-bot/sessions`；插件写入 DSH 根目录的会话会通过 DeepSeek Harness 索引并可搜索；把 `providerRoots.dsbot` 指向 DSH 根目录会被忽略，避免重复索引 |
 | Hermes Agent | `~/.hermes/state.db`（或 `$HERMES_HOME/state.db`） |
 | Kiro | `~/.kiro/sessions` 和平台 `kiro-cli/data.sqlite3` 数据库 |
 | Kimi Code | `~/.kimi-code/sessions`（或 `$KIMI_CODE_HOME/sessions`） |

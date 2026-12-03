@@ -2153,6 +2153,9 @@ test('a user/message the person did not produce says what it is', () => {
     user(3, 'summary that stands in for compacted history', { kind: 'compact-checkpoint' }),
     user(4, 'handoff written at a context-window rollover', { kind: 'obelisk-context-handoff', trigger: { kind: 'model' } }),
     user(5, 'no producer recorded'),
+    user(6, 'relayed room message', { kind: 'bot', form: 'relay', role: 'room' }),
+    user(7, 'relayed group post', { kind: 'bot', form: 'relay', role: 'post' }),
+    user(8, 'bot team setup', { kind: 'bot', form: 'relay', role: 'kickoff' }),
   ].map((event) => JSON.stringify(event)).join('\n') + '\n');
   const provider = createDeepseekProvider({ rootDir: join(dir, 'sessions') });
   const unit = provider.discover({ lastCursor: () => null })[0];
@@ -2165,6 +2168,9 @@ test('a user/message the person did not produce says what it is', () => {
       ['summary that stands in for compacted history', 1, 'compaction'],
       ['handoff written at a context-window rollover', 1, 'compaction'],
       ['no producer recorded', 1, 'other'],
+      ['relayed room message', 0, null],
+      ['relayed group post', 0, null],
+      ['bot team setup', 1, 'reminder'],
     ],
   );
 });

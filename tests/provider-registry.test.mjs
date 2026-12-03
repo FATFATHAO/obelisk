@@ -63,6 +63,18 @@ test('provider registry drives source catalog, watch roots, and raw lookup', () 
   );
 });
 
+test('omits dsbot when its configured root is the deepseek root', () => {
+  const registry = createBuiltinProviderRegistry({
+    deepseek: '/sources/shared',
+    dsbot: '/sources/shared/',
+  });
+  assert.equal(registry.catalog().some(provider => provider.id === 'dsbot'), false);
+  assert.deepEqual(
+    registry.watchTargets().filter(target => target.path.startsWith('/sources/shared')),
+    [{ kind: 'tree', path: '/sources/shared' }],
+  );
+});
+
 test('built-in provider registry exposes every source without caller-side branching', () => {
   const registry = createBuiltinProviderRegistry({
     claude: '/sources/claude',
